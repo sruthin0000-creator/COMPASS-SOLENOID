@@ -3,6 +3,7 @@
 
   const LOGICAL_WIDTH = 800;
   const LOGICAL_HEIGHT = 500;
+  const WORLD_WIDTH = 2400;
   const BEST_SCORE_KEY = 'compass_solenoid_best_score';
 
   const STATES = {
@@ -20,10 +21,15 @@
       speedMult: 1.0,
       spawnBase: 1.4,
       platforms: [
-        { x: 0, y: 472, width: 800, height: 28 },
+        { x: 0, y: 472, width: WORLD_WIDTH, height: 28 },
         { x: 110, y: 365, width: 170, height: 18 },
         { x: 520, y: 365, width: 170, height: 18 },
         { x: 315, y: 265, width: 170, height: 18 },
+        { x: 860, y: 360, width: 200, height: 18 },
+        { x: 1160, y: 260, width: 180, height: 18 },
+        { x: 1450, y: 350, width: 210, height: 18 },
+        { x: 1780, y: 255, width: 190, height: 18 },
+        { x: 2080, y: 365, width: 180, height: 18 },
       ],
     },
     2: {
@@ -32,12 +38,17 @@
       speedMult: 1.35,
       spawnBase: 1.05,
       platforms: [
-        { x: 0, y: 472, width: 800, height: 28 },
+        { x: 0, y: 472, width: WORLD_WIDTH, height: 28 },
         { x: 80, y: 375, width: 150, height: 18 },
         { x: 325, y: 315, width: 150, height: 18 },
         { x: 570, y: 375, width: 150, height: 18 },
         { x: 190, y: 205, width: 140, height: 18 },
         { x: 470, y: 205, width: 140, height: 18 },
+        { x: 880, y: 340, width: 160, height: 18 },
+        { x: 1150, y: 230, width: 160, height: 18 },
+        { x: 1420, y: 350, width: 170, height: 18 },
+        { x: 1720, y: 245, width: 160, height: 18 },
+        { x: 2020, y: 360, width: 180, height: 18 },
       ],
     },
     3: {
@@ -46,12 +57,17 @@
       speedMult: 1.75,
       spawnBase: 0.75,
       platforms: [
-        { x: 0, y: 472, width: 800, height: 28 },
+        { x: 0, y: 472, width: WORLD_WIDTH, height: 28 },
         { x: 70, y: 380, width: 130, height: 18 },
         { x: 600, y: 380, width: 130, height: 18 },
         { x: 250, y: 295, width: 120, height: 18 },
         { x: 430, y: 295, width: 120, height: 18 },
         { x: 335, y: 190, width: 130, height: 18 },
+        { x: 890, y: 365, width: 140, height: 18 },
+        { x: 1130, y: 260, width: 140, height: 18 },
+        { x: 1390, y: 180, width: 130, height: 18 },
+        { x: 1650, y: 310, width: 150, height: 18 },
+        { x: 1960, y: 230, width: 150, height: 18 },
       ],
     },
   };
@@ -210,7 +226,7 @@
 
       // Horizontal movement & solid collision resolution
       this.x += this.vx * dt;
-      this.x = Math.max(this.radius, Math.min(LOGICAL_WIDTH - this.radius, this.x));
+      this.x = Math.max(this.radius, Math.min(WORLD_WIDTH - this.radius, this.x));
       for (const p of platforms) {
         if (this.overlapsPlatform(p)) {
           if (this.vx > 0) {
@@ -275,9 +291,9 @@
     }
 
     respawn() {
-      const margin = 36;
-      this.x = margin + Math.random() * (LOGICAL_WIDTH - margin * 2);
-      this.y = margin + Math.random() * (LOGICAL_HEIGHT - margin * 2);
+      const margin = 48;
+      this.x = margin + Math.random() * (WORLD_WIDTH - margin * 2);
+      this.y = margin + Math.random() * (430 - margin);
       this.pulse = 0;
     }
 
@@ -547,6 +563,22 @@
 
     drawGrid() {
       ctx.save();
+      // Deep space gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+      bgGrad.addColorStop(0, '#050814');
+      bgGrad.addColorStop(1, '#0b142c');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      // Subtle sci-fi stars
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+      for (let i = 0; i < 45; i += 1) {
+        const sx = (i * 173) % LOGICAL_WIDTH;
+        const sy = (i * 97) % (LOGICAL_HEIGHT - 60);
+        ctx.fillRect(sx, sy, (i % 2) + 1, (i % 2) + 1);
+      }
+
+      // Sci-fi grid
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
       ctx.lineWidth = 1;
       const step = 40;
