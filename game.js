@@ -49,6 +49,10 @@
         { x: 1550, y: 320 },
         { x: 1875, y: 225 },
       ],
+      storms: [
+        { x: 740, y: 120, width: 140, height: 352 },
+        { x: 1620, y: 100, width: 150, height: 372 },
+      ],
     },
     2: {
       code: '02',
@@ -85,6 +89,10 @@
         { x: 645, y: 345 },
         { x: 1230, y: 200 },
         { x: 1800, y: 215 },
+      ],
+      storms: [
+        { x: 760, y: 100, width: 140, height: 372 },
+        { x: 1500, y: 100, width: 160, height: 372 },
       ],
     },
     3: {
@@ -123,6 +131,10 @@
         { x: 1455, y: 150 },
         { x: 2035, y: 200 },
       ],
+      storms: [
+        { x: 740, y: 90, width: 150, height: 382 },
+        { x: 1740, y: 90, width: 160, height: 382 },
+      ],
     },
   };
 
@@ -130,6 +142,7 @@
   const ctx = canvas.getContext('2d');
 
   const scoreEl = document.getElementById('score');
+  const hullEl = document.getElementById('hull');
   const crystalsEl = document.getElementById('crystals');
   const bestScoreEl = document.getElementById('best-score');
   const stateEl = document.getElementById('game-state');
@@ -423,6 +436,9 @@
       this.angle = 0;
       this.azimuthAngle = 0;
       this.pulseCooldown = 0;
+      this.hp = 3;
+      this.maxHp = 3;
+      this.invulnTimer = 0;
     }
 
     overlapsPlatform(p) {
@@ -515,9 +531,15 @@
       if (this.pulseCooldown > 0) {
         this.pulseCooldown = Math.max(0, this.pulseCooldown - dt);
       }
+      if (this.invulnTimer > 0) {
+        this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      }
     }
 
     draw(context, orb) {
+      if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 12) % 2 === 0) {
+        return;
+      }
       // Azimuth-needle solenoid ring pointing toward the Solar Orb
       if (orb) {
         this.azimuthAngle = Math.atan2(orb.y - this.y, orb.x - this.x);
@@ -675,6 +697,73 @@
     }
   }
 
+  class MagneticStorm {
+    constructor({ x, y, width, height }) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.timer = 0;
+      this.active = false;
+    }
+
+    contains(px, py, radius) {
+      return (
+        px + radius > this.x &&
+        px - radius < this.x + this.width &&
+        py + radius > this.y &&
+        py - radius < this.y + this.height
+      );
+    }
+
+    update(dt) {
+      this.timer = (this.timer + dt) % 4.0;
+      this.active = this.timer >= 1.8; // 1.8s warning, 2.2s active storm
+    }
+
+    draw(context) {
+      const isWarning = !this.active;
+      const blink = Math.floor(this.timer * 8) % 2 === 0;
+
+      context.save();
+      context.fillStyle = this.active
+        ? 'rgba(244, 63, 94, 0.24)'
+        : blink
+          ? 'rgba(250, 204, 21, 0.14)'
+          : 'rgba(250, 204, 21, 0.05)';
+      context.fillRect(this.x, this.y, this.width, this.height);
+
+      context.strokeStyle = this.active ? '#f43f5e' : '#facc15';
+      context.lineWidth = 1.5;
+      context.setLineDash([8, 6]);
+      context.strokeRect(this.x, this.y, this.width, this.height);
+      context.setLineDash([]);
+
+      if (this.active) {
+        // Lightning/static arcs
+        context.strokeStyle = 'rgba(251, 113, 133, 0.75)';
+        context.lineWidth = 2;
+        const arcX = this.x + ((this.timer * 190) % (this.width - 20)) + 10;
+        context.beginPath();
+        context.moveTo(arcX, this.y);
+        context.lineTo(arcX - 10, this.y + this.height * 0.45);
+        context.lineTo(arcX + 10, this.y + this.height * 0.7);
+        context.lineTo(arcX - 4, this.y + this.height);
+        context.stroke();
+      }
+
+      context.fillStyle = isWarning ? '#facc15' : '#f43f5e';
+      context.font = 'bold 11px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.fillText(
+        this.active ? 'MAGNETIC STORM!' : 'STORM WARNING',
+        this.x + this.width / 2,
+        this.y + 16
+      );
+      context.restore();
+    }
+  }
+
   class MagneticPulse {
     constructor(x, y) {
       this.x = x;
@@ -725,6 +814,7 @@
     doors: [],
     zones: [],
     crystals: [],
+    storms: [],
     hazards: [],
     particles: [],
     pulses: [],
@@ -792,6 +882,7 @@
       this.doors = (levelCfg.doors || []).map((d) => new PinLockDoor(d));
       this.zones = (levelCfg.zones || []).map((z) => new FrictionZone(z));
       this.crystals = (levelCfg.crystals || []).map((c) => new EnergyCrystal(c));
+      this.storms = (levelCfg.storms || []).map((s) => new MagneticStorm(s));
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
       this.orb.respawn();
@@ -827,6 +918,7 @@
 
     syncHud() {
       hudLevelEl.textContent = LEVELS[this.selectedLevel].code;
+      hullEl.textContent = `${this.player.hp}/${this.player.maxHp}`;
       crystalsEl.textContent = `${this.crystalsCollected}/${this.crystals.length}`;
       scoreEl.textContent = String(this.score);
       bestScoreEl.textContent = String(this.bestScore);
@@ -881,6 +973,17 @@
       }
     },
 
+    damagePlayer(amount = 1) {
+      if (this.player.invulnTimer > 0 || this.state !== STATES.PLAYING) return;
+      this.player.hp = Math.max(0, this.player.hp - amount);
+      this.player.invulnTimer = 1.1;
+      this.spawnBurst(this.player.x, this.player.y, '#f43f5e', 18);
+      this.syncHud();
+      if (this.player.hp <= 0) {
+        this.endGame();
+      }
+    },
+
     spawnBurst(x, y, color, count = 12) {
       for (let i = 0; i < count; i += 1) {
         this.particles.push(new Particle(x, y, color));
@@ -932,15 +1035,22 @@
         this.hazards.push(new Hazard(levelCfg.speedMult, this.cameraX));
       }
 
+      for (const storm of this.storms) {
+        storm.update(dt);
+        if (storm.active && storm.contains(this.player.x, this.player.y, this.player.radius)) {
+          this.damagePlayer(1);
+        }
+      }
+
       for (let i = this.hazards.length - 1; i >= 0; i -= 1) {
         const h = this.hazards[i];
         h.update(dt);
 
         const dist = Math.hypot(this.player.x - h.x, this.player.y - h.y);
         if (dist < this.player.radius + h.radius - 2) {
-          this.spawnBurst(this.player.x, this.player.y, '#f43f5e', 20);
-          this.endGame();
-          break;
+          this.hazards.splice(i, 1);
+          this.damagePlayer(1);
+          continue;
         }
 
         if (h.isOffscreen(this.cameraX)) {
@@ -1008,6 +1118,7 @@
       ctx.translate(-this.cameraX, 0);
       this.platforms.forEach((p) => p.draw(ctx));
       this.zones.forEach((z) => z.draw(ctx));
+      this.storms.forEach((s) => s.draw(ctx));
       this.doors.forEach((d) => d.draw(ctx, this.nodes));
       this.nodes.forEach((n) => n.draw(ctx));
       this.crystals.forEach((c) => c.draw(ctx));
