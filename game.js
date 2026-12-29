@@ -671,6 +671,9 @@
             this.y = p.y - this.radius;
             this.vy = 0;
             this.grounded = true;
+            if (p.dx) {
+              this.x = Math.max(this.radius, Math.min(WORLD_WIDTH - this.radius, this.x + p.dx));
+            }
           } else if (this.vy < 0) {
             this.y = p.y + p.height + this.radius;
             this.vy = 0;
@@ -1222,6 +1225,10 @@
       this.state = STATES.MENU;
       this.hazards = [];
       this.particles = [];
+      this.pulses = [];
+      this.storms = [];
+      this.boss = null;
+      this.shakeTimer = 0;
       this.player.reset();
       this.cameraX = 0;
       this.syncHud();
