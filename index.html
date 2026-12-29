@@ -11,6 +11,7 @@
     <header class="game-header">
       <h1>Compass Solenoid</h1>
       <div class="hud-bar" aria-live="polite">
+        <span>Sector: <strong id="hud-level">01</strong></span>
         <span>Score: <strong id="score">0</strong></span>
         <span>Best: <strong id="best-score">0</strong></span>
         <span>State: <strong id="game-state">MENU</strong></span>
@@ -19,10 +20,81 @@
 
     <div class="canvas-wrapper">
       <canvas id="game-canvas" width="800" height="500"></canvas>
+
+      <!-- Sci-Fi Main Menu Overlay -->
+      <section id="menu-overlay" class="ui-overlay" aria-label="Main Menu">
+        <div class="sci-panel">
+          <p class="sci-eyebrow">MAGNETIC NAVIGATION PROTOCOL</p>
+          <h2 class="sci-title">COMPASS SOLENOID</h2>
+          <p class="sci-subtitle">Harvest solar cores. Evade rogue polarity pulses.</p>
+
+          <div class="level-select" role="group" aria-label="Level Selection">
+            <button type="button" class="level-btn active" data-level="1">
+              <span class="lvl-code">SECTOR 01</span>
+              <span class="lvl-name">Orbital Drift</span>
+            </button>
+            <button type="button" class="level-btn" data-level="2">
+              <span class="lvl-code">SECTOR 02</span>
+              <span class="lvl-name">Solenoid Surge</span>
+            </button>
+            <button type="button" class="level-btn" data-level="3">
+              <span class="lvl-code">SECTOR 03</span>
+              <span class="lvl-name">Event Horizon</span>
+            </button>
+          </div>
+
+          <div class="menu-actions">
+            <button type="button" id="btn-play" class="sci-btn primary">LAUNCH MISSION</button>
+            <button type="button" id="btn-instructions" class="sci-btn">INSTRUCTIONS</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Instructions Overlay -->
+      <section id="instructions-overlay" class="ui-overlay hidden" aria-label="Play Instructions">
+        <div class="sci-panel">
+          <p class="sci-eyebrow">FLIGHT MANUAL</p>
+          <h2 class="sci-title small">HOW TO PLAY</h2>
+          <ul class="instructions-list">
+            <li><strong>Move:</strong> Use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or <kbd>Arrow Keys</kbd> to steer your craft.</li>
+            <li><strong>Collect:</strong> Grab glowing <span class="text-gold">Solar Orbs</span> to score points.</li>
+            <li><strong>Evade:</strong> Avoid <span class="text-danger">Red Polarity Pulses</span> — one hit ends the run.</li>
+            <li><strong>Pause:</strong> Press <kbd>P</kbd> anytime during flight to pause or resume.</li>
+          </ul>
+          <div class="menu-actions">
+            <button type="button" id="btn-back-menu" class="sci-btn primary">BACK TO MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pause-overlay" class="ui-overlay hidden" aria-label="Pause Menu">
+        <div class="sci-panel compact">
+          <p class="sci-eyebrow">SYSTEMS STANDBY</p>
+          <h2 class="sci-title small">PAUSED</h2>
+          <div class="menu-actions">
+            <button type="button" id="btn-resume" class="sci-btn primary">RESUME</button>
+            <button type="button" id="btn-pause-menu" class="sci-btn">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="gameover-overlay" class="ui-overlay hidden" aria-label="Game Over">
+        <div class="sci-panel compact">
+          <p class="sci-eyebrow">HULL BREACH</p>
+          <h2 class="sci-title small">MISSION FAILED</h2>
+          <p class="sci-subtitle">Final Score: <strong id="final-score">0</strong></p>
+          <div class="menu-actions">
+            <button type="button" id="btn-retry" class="sci-btn primary">RETRY SECTOR</button>
+            <button type="button" id="btn-gameover-menu" class="sci-btn">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <footer class="game-footer">
-      <p>Move: <kbd>WASD</kbd> / <kbd>Arrow Keys</kbd> &middot; Pause: <kbd>P</kbd> &middot; Start / Restart: <kbd>Space</kbd></p>
+      <p>Move: <kbd>WASD</kbd> / <kbd>Arrow Keys</kbd> &middot; Pause: <kbd>P</kbd> &middot; Launch / Retry: <kbd>Space</kbd></p>
     </footer>
   </main>
 

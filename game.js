@@ -7,9 +7,16 @@
 
   const STATES = {
     MENU: 'MENU',
+    INSTRUCTIONS: 'INSTRUCTIONS',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     GAME_OVER: 'GAME_OVER',
+  };
+
+  const LEVELS = {
+    1: { code: '01', name: 'Orbital Drift', speedMult: 1.0, spawnBase: 1.4 },
+    2: { code: '02', name: 'Solenoid Surge', speedMult: 1.35, spawnBase: 1.05 },
+    3: { code: '03', name: 'Event Horizon', speedMult: 1.75, spawnBase: 0.75 },
   };
 
   const canvas = document.getElementById('game-canvas');
@@ -18,6 +25,17 @@
   const scoreEl = document.getElementById('score');
   const bestScoreEl = document.getElementById('best-score');
   const stateEl = document.getElementById('game-state');
+  const hudLevelEl = document.getElementById('hud-level');
+  const finalScoreEl = document.getElementById('final-score');
+
+  const overlays = {
+    menu: document.getElementById('menu-overlay'),
+    instructions: document.getElementById('instructions-overlay'),
+    pause: document.getElementById('pause-overlay'),
+    gameover: document.getElementById('gameover-overlay'),
+  };
+
+  const levelButtons = document.querySelectorAll('.level-btn');
 
   function setupCanvasResolution() {
     const dpr = window.devicePixelRatio || 1;
@@ -57,6 +75,10 @@
           }
         } else if (e.code === 'KeyP') {
           game.togglePause();
+        } else if (e.code === 'Escape') {
+          if (game.state === STATES.INSTRUCTIONS || game.state === STATES.PAUSED) {
+            game.goToMenu();
+          }
         }
       });
 
@@ -156,7 +178,7 @@
   }
 
   class Hazard {
-    constructor() {
+    constructor(speedMult) {
       this.radius = 12;
       const edge = Math.floor(Math.random() * 4);
       if (edge === 0) {
@@ -176,7 +198,7 @@
       const targetX = LOGICAL_WIDTH * (0.25 + Math.random() * 0.5);
       const targetY = LOGICAL_HEIGHT * (0.25 + Math.random() * 0.5);
       const angle = Math.atan2(targetY - this.y, targetX - this.x);
-      const speed = 110 + Math.random() * 90;
+      const speed = (110 + Math.random() * 90) * speedMult;
       this.vx = Math.cos(angle) * speed;
       this.vy = Math.sin(angle) * speed;
     }
@@ -241,6 +263,7 @@
 
   const game = {
     state: STATES.MENU,
+    selectedLevel: 1,
     score: 0,
     bestScore: loadBestScore(),
     player: new Player(),
@@ -254,8 +277,50 @@
       setupCanvasResolution();
       window.addEventListener('resize', setupCanvasResolution);
       input.init();
+      this.bindUI();
       this.syncHud();
+      this.syncOverlays();
       requestAnimationFrame((ts) => this.loop(ts));
+    },
+
+    bindUI() {
+      levelButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.selectLevel(Number(btn.dataset.level));
+        });
+      });
+
+      document.getElementById('btn-play').addEventListener('click', () => this.start());
+      document.getElementById('btn-instructions').addEventListener('click', () => this.showInstructions());
+      document.getElementById('btn-back-menu').addEventListener('click', () => this.goToMenu());
+      document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
+      document.getElementById('btn-pause-menu').addEventListener('click', () => this.goToMenu());
+      document.getElementById('btn-retry').addEventListener('click', () => this.start());
+      document.getElementById('btn-gameover-menu').addEventListener('click', () => this.goToMenu());
+    },
+
+    selectLevel(levelNum) {
+      if (!LEVELS[levelNum]) return;
+      this.selectedLevel = levelNum;
+      levelButtons.forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.level) === levelNum);
+      });
+      this.syncHud();
+    },
+
+    showInstructions() {
+      this.state = STATES.INSTRUCTIONS;
+      this.syncHud();
+      this.syncOverlays();
+    },
+
+    goToMenu() {
+      this.state = STATES.MENU;
+      this.hazards = [];
+      this.particles = [];
+      this.player.reset();
+      this.syncHud();
+      this.syncOverlays();
     },
 
     start() {
@@ -267,6 +332,7 @@
       this.hazardTimer = 0;
       this.state = STATES.PLAYING;
       this.syncHud();
+      this.syncOverlays();
     },
 
     togglePause() {
@@ -276,6 +342,7 @@
         this.state = STATES.PLAYING;
       }
       this.syncHud();
+      this.syncOverlays();
     },
 
     endGame() {
@@ -284,13 +351,23 @@
         this.bestScore = this.score;
         saveBestScore(this.bestScore);
       }
+      finalScoreEl.textContent = String(this.score);
       this.syncHud();
+      this.syncOverlays();
     },
 
     syncHud() {
+      hudLevelEl.textContent = LEVELS[this.selectedLevel].code;
       scoreEl.textContent = String(this.score);
       bestScoreEl.textContent = String(this.bestScore);
       stateEl.textContent = this.state;
+    },
+
+    syncOverlays() {
+      overlays.menu.classList.toggle('hidden', this.state !== STATES.MENU);
+      overlays.instructions.classList.toggle('hidden', this.state !== STATES.INSTRUCTIONS);
+      overlays.pause.classList.toggle('hidden', this.state !== STATES.PAUSED);
+      overlays.gameover.classList.toggle('hidden', this.state !== STATES.GAME_OVER);
     },
 
     spawnBurst(x, y, color, count = 12) {
@@ -302,6 +379,7 @@
     update(dt) {
       if (this.state !== STATES.PLAYING) return;
 
+      const levelCfg = LEVELS[this.selectedLevel];
       this.player.update(dt);
       this.orb.update(dt);
 
@@ -314,10 +392,10 @@
       }
 
       this.hazardTimer += dt;
-      const spawnInterval = Math.max(0.45, 1.4 - this.score * 0.005);
+      const spawnInterval = Math.max(0.35, levelCfg.spawnBase - this.score * 0.004);
       if (this.hazardTimer >= spawnInterval) {
         this.hazardTimer = 0;
-        this.hazards.push(new Hazard());
+        this.hazards.push(new Hazard(levelCfg.speedMult));
       }
 
       for (let i = this.hazards.length - 1; i >= 0; i -= 1) {
@@ -364,22 +442,6 @@
       ctx.restore();
     },
 
-    drawOverlay(title, subtitle) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(7, 11, 22, 0.72)';
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#e6ecff';
-      ctx.font = 'bold 34px system-ui, sans-serif';
-      ctx.fillText(title, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 - 14);
-
-      ctx.fillStyle = '#93a3d1';
-      ctx.font = '16px system-ui, sans-serif';
-      ctx.fillText(subtitle, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 22);
-      ctx.restore();
-    },
-
     render() {
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       this.drawGrid();
@@ -388,14 +450,6 @@
       this.hazards.forEach((h) => h.draw(ctx));
       this.particles.forEach((p) => p.draw(ctx));
       this.player.draw(ctx);
-
-      if (this.state === STATES.MENU) {
-        this.drawOverlay('COMPASS SOLENOID', 'Press Space to Start');
-      } else if (this.state === STATES.PAUSED) {
-        this.drawOverlay('PAUSED', 'Press P to Resume');
-      } else if (this.state === STATES.GAME_OVER) {
-        this.drawOverlay('GAME OVER', `Score: ${this.score} — Press Space to Restart`);
-      }
     },
 
     loop(timestamp) {

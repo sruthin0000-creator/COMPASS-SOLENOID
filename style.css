@@ -13,6 +13,8 @@
   --text: #e6ecff;
   --muted: #93a3d1;
   --accent: #38bdf8;
+  --gold: #facc15;
+  --danger: #f43f5e;
 }
 
 body {
@@ -61,6 +63,7 @@ body {
 }
 
 .canvas-wrapper {
+  position: relative;
   background: #070b16;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -73,6 +76,161 @@ body {
   width: 100%;
   height: auto;
   aspect-ratio: 800 / 500;
+}
+
+.ui-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(6, 10, 22, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.ui-overlay.hidden {
+  display: none;
+}
+
+.sci-panel {
+  width: min(520px, 100%);
+  padding: 1.75rem 1.5rem;
+  background: linear-gradient(160deg, rgba(19, 26, 51, 0.96), rgba(9, 14, 30, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 14px;
+  box-shadow: 0 0 30px rgba(56, 189, 248, 0.14);
+  text-align: center;
+}
+
+.sci-panel.compact {
+  width: min(380px, 100%);
+}
+
+.sci-eyebrow {
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+  margin-bottom: 0.35rem;
+}
+
+.sci-title {
+  font-size: 1.85rem;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+  text-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+}
+
+.sci-title.small {
+  font-size: 1.45rem;
+}
+
+.sci-subtitle {
+  margin-top: 0.45rem;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.level-select {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.level-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.65rem 0.5rem;
+  background: rgba(11, 16, 32, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.level-btn:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.level-btn.active {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+}
+
+.lvl-code {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
+.lvl-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.menu-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.sci-btn {
+  padding: 0.65rem 1.25rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  background: rgba(19, 26, 51, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.sci-btn:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.sci-btn.primary {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  border-color: #7dd3fc;
+  color: #061224;
+}
+
+.sci-btn.primary:hover {
+  background: linear-gradient(135deg, #0ea5e9, #7dd3fc);
+}
+
+.instructions-list {
+  list-style: none;
+  text-align: left;
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.instructions-list strong {
+  color: var(--text);
+}
+
+.text-gold {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.text-danger {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 .game-footer {
