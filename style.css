@@ -161,6 +161,25 @@ body {
   box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
 }
 
+.level-btn.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.level-btn.cleared {
+  border-color: #10b981;
+}
+
+.lvl-status {
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.level-btn.cleared .lvl-status {
+  color: #10b981;
+}
+
 .lvl-code {
   font-size: 0.68rem;
   letter-spacing: 0.1em;

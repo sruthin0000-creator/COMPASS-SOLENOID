@@ -5,6 +5,7 @@
   const LOGICAL_HEIGHT = 500;
   const WORLD_WIDTH = 2400;
   const BEST_SCORE_KEY = 'compass_solenoid_best_score';
+  const PROGRESS_KEY = 'compass_solenoid_progress';
 
   const STATES = {
     MENU: 'MENU',
@@ -201,6 +202,30 @@
       localStorage.setItem(BEST_SCORE_KEY, String(value));
     } catch {
       // Ignore storage errors in restricted contexts.
+    }
+  }
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          unlocked: Math.max(1, Number(parsed.unlocked) || 1),
+          completed: Array.isArray(parsed.completed) ? parsed.completed : [],
+        };
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+    return { unlocked: 1, completed: [] };
+  }
+
+  function saveProgress(progress) {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    } catch {
+      // Ignore storage errors.
     }
   }
 
@@ -934,6 +959,7 @@
   const game = {
     state: STATES.MENU,
     selectedLevel: 1,
+    progress: loadProgress(),
     score: 0,
     crystalsCollected: 0,
     bestScore: loadBestScore(),
@@ -959,6 +985,7 @@
       window.addEventListener('resize', setupCanvasResolution);
       input.init();
       this.bindUI();
+      this.syncLevelButtons();
       this.syncHud();
       this.syncOverlays();
       requestAnimationFrame((ts) => this.loop(ts));
@@ -987,12 +1014,31 @@
     },
 
     selectLevel(levelNum) {
-      if (!LEVELS[levelNum]) return;
+      if (!LEVELS[levelNum] || levelNum > this.progress.unlocked) return;
       this.selectedLevel = levelNum;
-      levelButtons.forEach((btn) => {
-        btn.classList.toggle('active', Number(btn.dataset.level) === levelNum);
-      });
+      this.syncLevelButtons();
       this.syncHud();
+    },
+
+    syncLevelButtons() {
+      levelButtons.forEach((btn) => {
+        const lvl = Number(btn.dataset.level);
+        const isLocked = lvl > this.progress.unlocked;
+        const isCleared = this.progress.completed.includes(lvl);
+
+        btn.disabled = isLocked;
+        btn.classList.toggle('locked', isLocked);
+        btn.classList.toggle('cleared', isCleared);
+        btn.classList.toggle('active', lvl === this.selectedLevel);
+
+        let statusEl = btn.querySelector('.lvl-status');
+        if (!statusEl) {
+          statusEl = document.createElement('span');
+          statusEl.className = 'lvl-status';
+          btn.appendChild(statusEl);
+        }
+        statusEl.textContent = isLocked ? 'LOCKED' : isCleared ? 'CLEARED' : 'READY';
+      });
     },
 
     showInstructions() {
@@ -1052,6 +1098,14 @@
         this.bestScore = this.score;
         saveBestScore(this.bestScore);
       }
+      if (!this.progress.completed.includes(this.selectedLevel)) {
+        this.progress.completed.push(this.selectedLevel);
+      }
+      if (this.selectedLevel >= this.progress.unlocked && this.selectedLevel < 3) {
+        this.progress.unlocked = this.selectedLevel + 1;
+      }
+      saveProgress(this.progress);
+      this.syncLevelButtons();
       victoryScoreEl.textContent = String(this.score);
       this.syncHud();
       this.syncOverlays();
