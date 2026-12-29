@@ -735,6 +735,18 @@
       context.strokeStyle = '#e0f2fe';
       context.lineWidth = 1.5;
       context.stroke();
+
+      // Thruster flame when moving or airborne
+      if (!this.grounded || Math.abs(this.vx) > 25) {
+        const flicker = 6 + Math.random() * 6;
+        context.fillStyle = '#38bdf8';
+        context.beginPath();
+        context.moveTo(-4, this.radius * 0.75);
+        context.lineTo(0, this.radius + flicker);
+        context.lineTo(4, this.radius * 0.75);
+        context.closePath();
+        context.fill();
+      }
       context.restore();
     }
   }
@@ -1115,6 +1127,7 @@
     particles: [],
     pulses: [],
     cameraX: 0,
+    shakeTimer: 0,
     hazardTimer: 0,
     lastTime: 0,
 
@@ -1348,6 +1361,7 @@
       if (this.player.invulnTimer > 0 || this.state !== STATES.PLAYING) return;
       this.player.hp = Math.max(0, this.player.hp - amount);
       this.player.invulnTimer = 1.1;
+      this.shakeTimer = 0.22;
       sound.playHit();
       this.spawnBurst(this.player.x, this.player.y, '#f43f5e', 18);
       this.syncHud();
@@ -1357,6 +1371,7 @@
     },
 
     spawnBurst(x, y, color, count = 12) {
+      if (this.particles.length > 120) return;
       for (let i = 0; i < count; i += 1) {
         this.particles.push(new Particle(x, y, color));
       }
@@ -1364,6 +1379,7 @@
 
     update(dt) {
       if (this.state !== STATES.PLAYING) return;
+      if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
       const levelCfg = LEVELS[this.selectedLevel];
       this.platforms.forEach((p) => p.update(dt));
@@ -1521,7 +1537,9 @@
       this.drawGrid();
 
       ctx.save();
-      ctx.translate(-this.cameraX, 0);
+      const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * 8 : 0;
+      const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * 8 : 0;
+      ctx.translate(-this.cameraX + shakeX, shakeY);
       this.platforms.forEach((p) => p.draw(ctx));
       this.zones.forEach((z) => z.draw(ctx));
       this.storms.forEach((s) => s.draw(ctx));
