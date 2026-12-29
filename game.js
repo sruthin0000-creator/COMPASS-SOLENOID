@@ -170,6 +170,7 @@
   const bestScoreEl = document.getElementById('best-score');
   const stateEl = document.getElementById('game-state');
   const hudLevelEl = document.getElementById('hud-level');
+  const btnMuteEl = document.getElementById('btn-mute');
   const finalScoreEl = document.getElementById('final-score');
   const victoryScoreEl = document.getElementById('victory-score');
 
@@ -182,6 +183,70 @@
   };
 
   const levelButtons = document.querySelectorAll('.level-btn');
+
+  const sound = {
+    ctx: null,
+    muted: false,
+    musicTimer: null,
+
+    ensureContext() {
+      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
+    },
+
+    tone(freq, duration, type = 'sine', vol = 0.08, slideTo = null) {
+      if (this.muted) return;
+      this.ensureContext();
+      if (!this.ctx) return;
+
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+
+    playJump() { this.tone(240, 0.14, 'triangle', 0.09, 480); },
+    playPulse() { this.tone(180, 0.28, 'sawtooth', 0.08, 620); },
+    playCrystal() { this.tone(580, 0.16, 'sine', 0.1, 920); },
+    playUnlock() { this.tone(420, 0.22, 'triangle', 0.1, 840); },
+    playHit() { this.tone(140, 0.24, 'square', 0.1, 55); },
+    playVictory() {
+      this.tone(440, 0.15, 'triangle', 0.09, 660);
+      setTimeout(() => this.tone(660, 0.25, 'triangle', 0.09, 880), 120);
+    },
+
+    startMusic() {
+      if (this.musicTimer || this.muted) return;
+      const notes = [110, 130.8, 146.8, 164.8];
+      let step = 0;
+      this.musicTimer = setInterval(() => {
+        if (!this.muted && game.state === STATES.PLAYING) {
+          this.tone(notes[step % notes.length], 0.35, 'sine', 0.025);
+          step += 1;
+        }
+      }, 450);
+    },
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (btnMuteEl) btnMuteEl.textContent = this.muted ? 'SFX: OFF' : 'SFX: ON';
+    },
+  };
 
   function setupCanvasResolution() {
     const dpr = window.devicePixelRatio || 1;
@@ -574,6 +639,7 @@
       if (jumpPressed && this.grounded) {
         this.vy = this.jumpForce;
         this.grounded = false;
+        sound.playJump();
       } else if (!jumpPressed && this.vy < -140) {
         // Variable jump height when releasing early.
         this.vy *= Math.exp(-12 * dt);
@@ -1083,6 +1149,7 @@
         this.start();
       });
       document.getElementById('btn-victory-menu').addEventListener('click', () => this.goToMenu());
+      if (btnMuteEl) btnMuteEl.addEventListener('click', () => sound.toggleMute());
     },
 
     selectLevel(levelNum) {
@@ -1130,6 +1197,8 @@
     },
 
     start() {
+      sound.ensureContext();
+      sound.startMusic();
       this.score = 0;
       this.crystalsCollected = 0;
       const levelCfg = LEVELS[this.selectedLevel];
@@ -1166,6 +1235,7 @@
 
     completeLevel() {
       this.state = STATES.VICTORY;
+      sound.playVictory();
       this.score += 100;
       if (this.score > this.bestScore) {
         this.bestScore = this.score;
@@ -1215,6 +1285,7 @@
     triggerMagneticPulse() {
       if (this.player.pulseCooldown > 0) return;
       this.player.pulseCooldown = 1.6;
+      sound.playPulse();
       this.pulses.push(new MagneticPulse(this.player.x, this.player.y));
       this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 16);
 
@@ -1246,6 +1317,7 @@
           if (dist < 200) {
             node.activated = true;
             if (node.timed) node.timer = node.maxTime;
+            sound.playUnlock();
             this.score += 25;
             this.spawnBurst(node.x, node.y, '#10b981', 18);
             this.syncHud();
@@ -1276,6 +1348,7 @@
       if (this.player.invulnTimer > 0 || this.state !== STATES.PLAYING) return;
       this.player.hp = Math.max(0, this.player.hp - amount);
       this.player.invulnTimer = 1.1;
+      sound.playHit();
       this.spawnBurst(this.player.x, this.player.y, '#f43f5e', 18);
       this.syncHud();
       if (this.player.hp <= 0) {
@@ -1321,6 +1394,7 @@
           if (dist < this.player.radius + crystal.radius) {
             crystal.collected = true;
             this.crystalsCollected += 1;
+            sound.playCrystal();
             this.score += 50;
             this.spawnBurst(crystal.x, crystal.y, '#22d3ee', 16);
             this.syncHud();
