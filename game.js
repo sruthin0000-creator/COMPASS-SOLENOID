@@ -54,6 +54,10 @@
         { x: 740, y: 120, width: 140, height: 352 },
         { x: 1620, y: 100, width: 150, height: 372 },
       ],
+      checkpoints: [
+        { x: 820, y: 448 },
+        { x: 1520, y: 326 },
+      ],
       exit: { x: 2260, y: 422 },
     },
     2: {
@@ -96,6 +100,10 @@
         { x: 760, y: 100, width: 140, height: 372 },
         { x: 1500, y: 100, width: 160, height: 372 },
       ],
+      checkpoints: [
+        { x: 880, y: 316 },
+        { x: 1480, y: 326 },
+      ],
       exit: { x: 2260, y: 422 },
     },
     3: {
@@ -137,6 +145,10 @@
       storms: [
         { x: 740, y: 90, width: 150, height: 382 },
         { x: 1740, y: 90, width: 160, height: 382 },
+      ],
+      checkpoints: [
+        { x: 920, y: 341 },
+        { x: 1680, y: 286 },
       ],
       exit: { x: 2260, y: 422 },
     },
@@ -770,6 +782,37 @@
     }
   }
 
+  class Checkpoint {
+    constructor({ x, y }) {
+      this.x = x;
+      this.y = y;
+      this.radius = 16;
+      this.activated = false;
+    }
+
+    draw(context) {
+      const color = this.activated ? '#10b981' : '#64748b';
+      context.save();
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(this.x, this.y + 24);
+      context.lineTo(this.x, this.y - 20);
+      context.stroke();
+
+      context.fillStyle = color;
+      context.shadowColor = color;
+      context.shadowBlur = this.activated ? 12 : 0;
+      context.beginPath();
+      context.moveTo(this.x, this.y - 20);
+      context.lineTo(this.x + 16, this.y - 12);
+      context.lineTo(this.x, this.y - 4);
+      context.closePath();
+      context.fill();
+      context.restore();
+    }
+  }
+
   class ExitPortal {
     constructor({ x, y }) {
       this.x = x;
@@ -856,6 +899,7 @@
     zones: [],
     crystals: [],
     storms: [],
+    checkpoints: [],
     exitPortal: null,
     hazards: [],
     particles: [],
@@ -931,6 +975,7 @@
       this.zones = (levelCfg.zones || []).map((z) => new FrictionZone(z));
       this.crystals = (levelCfg.crystals || []).map((c) => new EnergyCrystal(c));
       this.storms = (levelCfg.storms || []).map((s) => new MagneticStorm(s));
+      this.checkpoints = (levelCfg.checkpoints || []).map((cp) => new Checkpoint(cp));
       this.exitPortal = levelCfg.exit ? new ExitPortal(levelCfg.exit) : null;
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
@@ -1097,6 +1142,18 @@
         this.hazards.push(new Hazard(levelCfg.speedMult, this.cameraX));
       }
 
+      for (const cp of this.checkpoints) {
+        if (!cp.activated) {
+          const dist = Math.hypot(this.player.x - cp.x, this.player.y - cp.y);
+          if (dist < this.player.radius + cp.radius) {
+            cp.activated = true;
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+            this.spawnBurst(cp.x, cp.y - 10, '#10b981', 14);
+            this.syncHud();
+          }
+        }
+      }
+
       if (this.exitPortal) {
         this.exitPortal.update(dt);
         const distToExit = Math.hypot(
@@ -1193,6 +1250,7 @@
       this.platforms.forEach((p) => p.draw(ctx));
       this.zones.forEach((z) => z.draw(ctx));
       this.storms.forEach((s) => s.draw(ctx));
+      this.checkpoints.forEach((cp) => cp.draw(ctx));
       if (this.exitPortal) this.exitPortal.draw(ctx);
       this.doors.forEach((d) => d.draw(ctx, this.nodes));
       this.nodes.forEach((n) => n.draw(ctx));
