@@ -14,9 +14,46 @@
   };
 
   const LEVELS = {
-    1: { code: '01', name: 'Orbital Drift', speedMult: 1.0, spawnBase: 1.4 },
-    2: { code: '02', name: 'Solenoid Surge', speedMult: 1.35, spawnBase: 1.05 },
-    3: { code: '03', name: 'Event Horizon', speedMult: 1.75, spawnBase: 0.75 },
+    1: {
+      code: '01',
+      name: 'Orbital Drift',
+      speedMult: 1.0,
+      spawnBase: 1.4,
+      platforms: [
+        { x: 0, y: 472, width: 800, height: 28 },
+        { x: 110, y: 365, width: 170, height: 18 },
+        { x: 520, y: 365, width: 170, height: 18 },
+        { x: 315, y: 265, width: 170, height: 18 },
+      ],
+    },
+    2: {
+      code: '02',
+      name: 'Solenoid Surge',
+      speedMult: 1.35,
+      spawnBase: 1.05,
+      platforms: [
+        { x: 0, y: 472, width: 800, height: 28 },
+        { x: 80, y: 375, width: 150, height: 18 },
+        { x: 325, y: 315, width: 150, height: 18 },
+        { x: 570, y: 375, width: 150, height: 18 },
+        { x: 190, y: 205, width: 140, height: 18 },
+        { x: 470, y: 205, width: 140, height: 18 },
+      ],
+    },
+    3: {
+      code: '03',
+      name: 'Event Horizon',
+      speedMult: 1.75,
+      spawnBase: 0.75,
+      platforms: [
+        { x: 0, y: 472, width: 800, height: 28 },
+        { x: 70, y: 380, width: 130, height: 18 },
+        { x: 600, y: 380, width: 130, height: 18 },
+        { x: 250, y: 295, width: 120, height: 18 },
+        { x: 430, y: 295, width: 120, height: 18 },
+        { x: 335, y: 190, width: 130, height: 18 },
+      ],
+    },
   };
 
   const canvas = document.getElementById('game-canvas');
@@ -91,6 +128,29 @@
     },
   };
 
+  class Platform {
+    constructor({ x, y, width, height }) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+    }
+
+    draw(context) {
+      context.save();
+      context.fillStyle = '#131a33';
+      context.fillRect(this.x, this.y, this.width, this.height);
+
+      context.strokeStyle = '#283566';
+      context.lineWidth = 1.5;
+      context.strokeRect(this.x, this.y, this.width, this.height);
+
+      context.fillStyle = '#38bdf8';
+      context.fillRect(this.x, this.y, this.width, 3);
+      context.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.radius = 14;
@@ -98,8 +158,8 @@
       this.maxSpeedX = 320;
       this.damping = 10;
       this.gravity = 1150;
-      this.jumpForce = -470;
-      this.floorY = LOGICAL_HEIGHT - this.radius - 8;
+      this.jumpForce = -520;
+      this.floorY = 472 - this.radius;
       this.reset();
     }
 
@@ -112,7 +172,16 @@
       this.angle = 0;
     }
 
-    update(dt) {
+    overlapsPlatform(p) {
+      return (
+        this.x + this.radius > p.x &&
+        this.x - this.radius < p.x + p.width &&
+        this.y + this.radius > p.y &&
+        this.y - this.radius < p.y + p.height
+      );
+    }
+
+    update(dt, platforms) {
       let moveDir = 0;
       if (input.isDown('KeyA') || input.isDown('ArrowLeft')) moveDir -= 1;
       if (input.isDown('KeyD') || input.isDown('ArrowRight')) moveDir += 1;
@@ -139,19 +208,42 @@
 
       this.vy += this.gravity * dt;
 
+      // Horizontal movement & solid collision resolution
       this.x += this.vx * dt;
-      this.y += this.vy * dt;
+      this.x = Math.max(this.radius, Math.min(LOGICAL_WIDTH - this.radius, this.x));
+      for (const p of platforms) {
+        if (this.overlapsPlatform(p)) {
+          if (this.vx > 0) {
+            this.x = p.x - this.radius;
+            this.vx = 0;
+          } else if (this.vx < 0) {
+            this.x = p.x + p.width + this.radius;
+            this.vx = 0;
+          }
+        }
+      }
 
-      if (this.y >= this.floorY) {
-        this.y = this.floorY;
-        this.vy = 0;
-        this.grounded = true;
-      } else if (this.y < this.radius + 8) {
+      // Vertical movement & solid collision resolution
+      this.grounded = false;
+      this.y += this.vy * dt;
+      for (const p of platforms) {
+        if (this.overlapsPlatform(p)) {
+          if (this.vy > 0) {
+            this.y = p.y - this.radius;
+            this.vy = 0;
+            this.grounded = true;
+          } else if (this.vy < 0) {
+            this.y = p.y + p.height + this.radius;
+            this.vy = 0;
+          }
+        }
+      }
+
+      if (this.y < this.radius + 8) {
         this.y = this.radius + 8;
         if (this.vy < 0) this.vy = 0;
       }
 
-      this.x = Math.max(this.radius, Math.min(LOGICAL_WIDTH - this.radius, this.x));
       this.angle = (this.vx / this.maxSpeedX) * 0.28;
     }
 
@@ -297,6 +389,7 @@
     bestScore: loadBestScore(),
     player: new Player(),
     orb: new Orb(),
+    platforms: [],
     hazards: [],
     particles: [],
     hazardTimer: 0,
@@ -354,6 +447,7 @@
 
     start() {
       this.score = 0;
+      this.platforms = LEVELS[this.selectedLevel].platforms.map((p) => new Platform(p));
       this.player.reset();
       this.orb.respawn();
       this.hazards = [];
@@ -409,7 +503,7 @@
       if (this.state !== STATES.PLAYING) return;
 
       const levelCfg = LEVELS[this.selectedLevel];
-      this.player.update(dt);
+      this.player.update(dt, this.platforms);
       this.orb.update(dt);
 
       const distToOrb = Math.hypot(this.player.x - this.orb.x, this.player.y - this.orb.y);
@@ -475,6 +569,7 @@
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       this.drawGrid();
 
+      this.platforms.forEach((p) => p.draw(ctx));
       this.orb.draw(ctx);
       this.hazards.forEach((h) => h.draw(ctx));
       this.particles.forEach((p) => p.draw(ctx));
