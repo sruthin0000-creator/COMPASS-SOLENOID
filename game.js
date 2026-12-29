@@ -315,24 +315,24 @@
   }
 
   class Hazard {
-    constructor(speedMult) {
+    constructor(speedMult, cameraX = 0) {
       this.radius = 12;
       const edge = Math.floor(Math.random() * 4);
       if (edge === 0) {
-        this.x = Math.random() * LOGICAL_WIDTH;
+        this.x = cameraX + Math.random() * LOGICAL_WIDTH;
         this.y = -this.radius;
       } else if (edge === 1) {
-        this.x = LOGICAL_WIDTH + this.radius;
+        this.x = cameraX + LOGICAL_WIDTH + this.radius;
         this.y = Math.random() * LOGICAL_HEIGHT;
       } else if (edge === 2) {
-        this.x = Math.random() * LOGICAL_WIDTH;
+        this.x = cameraX + Math.random() * LOGICAL_WIDTH;
         this.y = LOGICAL_HEIGHT + this.radius;
       } else {
-        this.x = -this.radius;
+        this.x = cameraX - this.radius;
         this.y = Math.random() * LOGICAL_HEIGHT;
       }
 
-      const targetX = LOGICAL_WIDTH * (0.25 + Math.random() * 0.5);
+      const targetX = cameraX + LOGICAL_WIDTH * (0.25 + Math.random() * 0.5);
       const targetY = LOGICAL_HEIGHT * (0.25 + Math.random() * 0.5);
       const angle = Math.atan2(targetY - this.y, targetX - this.x);
       const speed = (110 + Math.random() * 90) * speedMult;
@@ -345,11 +345,11 @@
       this.y += this.vy * dt;
     }
 
-    isOffscreen() {
-      const pad = 40;
+    isOffscreen(cameraX = 0) {
+      const pad = 60;
       return (
-        this.x < -pad ||
-        this.x > LOGICAL_WIDTH + pad ||
+        this.x < cameraX - pad ||
+        this.x > cameraX + LOGICAL_WIDTH + pad ||
         this.y < -pad ||
         this.y > LOGICAL_HEIGHT + pad
       );
@@ -408,6 +408,7 @@
     platforms: [],
     hazards: [],
     particles: [],
+    cameraX: 0,
     hazardTimer: 0,
     lastTime: 0,
 
@@ -457,6 +458,7 @@
       this.hazards = [];
       this.particles = [];
       this.player.reset();
+      this.cameraX = 0;
       this.syncHud();
       this.syncOverlays();
     },
@@ -465,6 +467,7 @@
       this.score = 0;
       this.platforms = LEVELS[this.selectedLevel].platforms.map((p) => new Platform(p));
       this.player.reset();
+      this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
       this.orb.respawn();
       this.hazards = [];
       this.particles = [];
@@ -520,6 +523,11 @@
 
       const levelCfg = LEVELS[this.selectedLevel];
       this.player.update(dt, this.platforms);
+      const targetCamX = Math.max(
+        0,
+        Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4)
+      );
+      this.cameraX += (targetCamX - this.cameraX) * Math.min(1, dt * 8);
       this.orb.update(dt);
 
       const distToOrb = Math.hypot(this.player.x - this.orb.x, this.player.y - this.orb.y);
@@ -534,7 +542,7 @@
       const spawnInterval = Math.max(0.35, levelCfg.spawnBase - this.score * 0.004);
       if (this.hazardTimer >= spawnInterval) {
         this.hazardTimer = 0;
-        this.hazards.push(new Hazard(levelCfg.speedMult));
+        this.hazards.push(new Hazard(levelCfg.speedMult, this.cameraX));
       }
 
       for (let i = this.hazards.length - 1; i >= 0; i -= 1) {
@@ -548,7 +556,7 @@
           break;
         }
 
-        if (h.isOffscreen()) {
+        if (h.isOffscreen(this.cameraX)) {
           this.hazards.splice(i, 1);
         }
       }
@@ -570,19 +578,20 @@
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-      // Subtle sci-fi stars
+      // Subtle sci-fi stars (parallax)
       ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
       for (let i = 0; i < 45; i += 1) {
-        const sx = (i * 173) % LOGICAL_WIDTH;
+        const sx = ((i * 173 - this.cameraX * 0.25) % LOGICAL_WIDTH + LOGICAL_WIDTH) % LOGICAL_WIDTH;
         const sy = (i * 97) % (LOGICAL_HEIGHT - 60);
         ctx.fillRect(sx, sy, (i % 2) + 1, (i % 2) + 1);
       }
 
-      // Sci-fi grid
+      // Sci-fi grid (scrolling with camera)
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
       ctx.lineWidth = 1;
       const step = 40;
-      for (let x = step; x < LOGICAL_WIDTH; x += step) {
+      const offsetX = -(this.cameraX % step);
+      for (let x = offsetX; x < LOGICAL_WIDTH; x += step) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, LOGICAL_HEIGHT);
@@ -601,11 +610,14 @@
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       this.drawGrid();
 
+      ctx.save();
+      ctx.translate(-this.cameraX, 0);
       this.platforms.forEach((p) => p.draw(ctx));
       this.orb.draw(ctx);
       this.hazards.forEach((h) => h.draw(ctx));
       this.particles.forEach((p) => p.draw(ctx));
       this.player.draw(ctx);
+      ctx.restore();
     },
 
     loop(timestamp) {
