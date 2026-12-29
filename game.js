@@ -62,28 +62,29 @@
     },
     2: {
       code: '02',
-      name: 'Solenoid Surge',
-      speedMult: 1.35,
-      spawnBase: 1.05,
+      name: 'Magnetic Maze',
+      speedMult: 1.4,
+      spawnBase: 1.0,
       platforms: [
         { x: 0, y: 472, width: WORLD_WIDTH, height: 28 },
         { x: 80, y: 375, width: 150, height: 18 },
-        { x: 325, y: 315, width: 150, height: 18 },
+        { x: 325, y: 315, width: 150, height: 18, moveRange: 70, moveSpeed: 1.8 },
         { x: 570, y: 375, width: 150, height: 18 },
         { x: 190, y: 205, width: 140, height: 18 },
         { x: 470, y: 205, width: 140, height: 18 },
-        { x: 880, y: 340, width: 160, height: 18 },
+        { x: 880, y: 340, width: 160, height: 18, moveRange: 80, moveSpeed: 2.1 },
         { x: 1150, y: 230, width: 160, height: 18 },
         { x: 1420, y: 350, width: 170, height: 18 },
-        { x: 1720, y: 245, width: 160, height: 18 },
+        { x: 1720, y: 245, width: 160, height: 18, moveRange: 90, moveSpeed: 2.2 },
         { x: 2020, y: 360, width: 180, height: 18 },
       ],
       nodes: [
-        { id: 'n1', x: 400, y: 285 },
+        { id: 'n1', x: 260, y: 175 },
         { id: 'n2', x: 960, y: 310 },
+        { id: 'n3', x: 1230, y: 200 },
       ],
       doors: [
-        { x: 1340, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
+        { x: 1340, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2', 'n3'] },
       ],
       zones: [
         { x: 520, y: 400, width: 230, height: 72, type: 'zero' },
@@ -235,11 +236,27 @@
   };
 
   class Platform {
-    constructor({ x, y, width, height }) {
+    constructor({ x, y, width, height, moveRange = 0, moveSpeed = 0 }) {
+      this.baseX = x;
       this.x = x;
       this.y = y;
       this.width = width;
       this.height = height;
+      this.moveRange = moveRange;
+      this.moveSpeed = moveSpeed;
+      this.phase = 0;
+      this.dx = 0;
+    }
+
+    update(dt) {
+      if (this.moveRange > 0) {
+        const prevX = this.x;
+        this.phase += dt * this.moveSpeed;
+        this.x = this.baseX + Math.sin(this.phase) * this.moveRange;
+        this.dx = this.x - prevX;
+      } else {
+        this.dx = 0;
+      }
     }
 
     draw(context) {
@@ -1101,6 +1118,7 @@
       if (this.state !== STATES.PLAYING) return;
 
       const levelCfg = LEVELS[this.selectedLevel];
+      this.platforms.forEach((p) => p.update(dt));
       this.zones.forEach((z) => z.update(dt));
       this.nodes.forEach((n) => n.update(dt));
       this.doors.forEach((d) => d.update(dt, this.nodes));
