@@ -42,6 +42,13 @@
         { x: 480, y: 400, width: 220, height: 72, type: 'high' },
         { x: 900, y: 400, width: 260, height: 72, type: 'zero' },
       ],
+      crystals: [
+        { x: 195, y: 335 },
+        { x: 400, y: 235 },
+        { x: 960, y: 330 },
+        { x: 1550, y: 320 },
+        { x: 1875, y: 225 },
+      ],
     },
     2: {
       code: '02',
@@ -71,6 +78,13 @@
       zones: [
         { x: 520, y: 400, width: 230, height: 72, type: 'zero' },
         { x: 1020, y: 400, width: 220, height: 72, type: 'high' },
+      ],
+      crystals: [
+        { x: 155, y: 345 },
+        { x: 260, y: 175 },
+        { x: 645, y: 345 },
+        { x: 1230, y: 200 },
+        { x: 1800, y: 215 },
       ],
     },
     3: {
@@ -102,6 +116,13 @@
         { x: 560, y: 400, width: 240, height: 72, type: 'high' },
         { x: 1080, y: 400, width: 280, height: 72, type: 'zero' },
       ],
+      crystals: [
+        { x: 135, y: 350 },
+        { x: 310, y: 265 },
+        { x: 960, y: 335 },
+        { x: 1455, y: 150 },
+        { x: 2035, y: 200 },
+      ],
     },
   };
 
@@ -109,6 +130,7 @@
   const ctx = canvas.getContext('2d');
 
   const scoreEl = document.getElementById('score');
+  const crystalsEl = document.getElementById('crystals');
   const bestScoreEl = document.getElementById('best-score');
   const stateEl = document.getElementById('game-state');
   const hudLevelEl = document.getElementById('hud-level');
@@ -337,6 +359,45 @@
       context.font = 'bold 11px system-ui, sans-serif';
       context.textAlign = 'center';
       context.fillText(label, this.x + this.width / 2, this.y + 14);
+      context.restore();
+    }
+  }
+
+  class EnergyCrystal {
+    constructor({ x, y }) {
+      this.x = x;
+      this.baseY = y;
+      this.y = y;
+      this.radius = 11;
+      this.collected = false;
+      this.phase = Math.random() * Math.PI * 2;
+    }
+
+    update(dt) {
+      if (this.collected) return;
+      this.phase += dt * 3.5;
+      this.y = this.baseY + Math.sin(this.phase) * 4;
+    }
+
+    draw(context) {
+      if (this.collected) return;
+      context.save();
+      context.translate(this.x, this.y);
+      context.fillStyle = '#22d3ee';
+      context.shadowColor = '#22d3ee';
+      context.shadowBlur = 12;
+
+      context.beginPath();
+      context.moveTo(0, -this.radius);
+      context.lineTo(this.radius * 0.72, 0);
+      context.lineTo(0, this.radius);
+      context.lineTo(-this.radius * 0.72, 0);
+      context.closePath();
+      context.fill();
+
+      context.strokeStyle = '#ecfeff';
+      context.lineWidth = 1.5;
+      context.stroke();
       context.restore();
     }
   }
@@ -655,6 +716,7 @@
     state: STATES.MENU,
     selectedLevel: 1,
     score: 0,
+    crystalsCollected: 0,
     bestScore: loadBestScore(),
     player: new Player(),
     orb: new Orb(),
@@ -662,6 +724,7 @@
     nodes: [],
     doors: [],
     zones: [],
+    crystals: [],
     hazards: [],
     particles: [],
     pulses: [],
@@ -722,11 +785,13 @@
 
     start() {
       this.score = 0;
+      this.crystalsCollected = 0;
       const levelCfg = LEVELS[this.selectedLevel];
       this.platforms = levelCfg.platforms.map((p) => new Platform(p));
       this.nodes = (levelCfg.nodes || []).map((n) => new MagneticNode(n));
       this.doors = (levelCfg.doors || []).map((d) => new PinLockDoor(d));
       this.zones = (levelCfg.zones || []).map((z) => new FrictionZone(z));
+      this.crystals = (levelCfg.crystals || []).map((c) => new EnergyCrystal(c));
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
       this.orb.respawn();
@@ -762,6 +827,7 @@
 
     syncHud() {
       hudLevelEl.textContent = LEVELS[this.selectedLevel].code;
+      crystalsEl.textContent = `${this.crystalsCollected}/${this.crystals.length}`;
       scoreEl.textContent = String(this.score);
       bestScoreEl.textContent = String(this.bestScore);
       stateEl.textContent = this.state;
@@ -843,6 +909,20 @@
         this.spawnBurst(this.orb.x, this.orb.y, '#facc15', 14);
         this.orb.respawn();
         this.syncHud();
+      }
+
+      for (const crystal of this.crystals) {
+        crystal.update(dt);
+        if (!crystal.collected) {
+          const dist = Math.hypot(this.player.x - crystal.x, this.player.y - crystal.y);
+          if (dist < this.player.radius + crystal.radius) {
+            crystal.collected = true;
+            this.crystalsCollected += 1;
+            this.score += 50;
+            this.spawnBurst(crystal.x, crystal.y, '#22d3ee', 16);
+            this.syncHud();
+          }
+        }
       }
 
       this.hazardTimer += dt;
@@ -930,6 +1010,7 @@
       this.zones.forEach((z) => z.draw(ctx));
       this.doors.forEach((d) => d.draw(ctx, this.nodes));
       this.nodes.forEach((n) => n.draw(ctx));
+      this.crystals.forEach((c) => c.draw(ctx));
       this.orb.draw(ctx);
       this.hazards.forEach((h) => h.draw(ctx));
       this.pulses.forEach((p) => p.draw(ctx));
