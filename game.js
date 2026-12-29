@@ -31,6 +31,13 @@
         { x: 1780, y: 255, width: 190, height: 18 },
         { x: 2080, y: 365, width: 180, height: 18 },
       ],
+      nodes: [
+        { id: 'n1', x: 600, y: 335 },
+        { id: 'n2', x: 1250, y: 230 },
+      ],
+      doors: [
+        { x: 1380, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
+      ],
     },
     2: {
       code: '02',
@@ -50,6 +57,13 @@
         { x: 1720, y: 245, width: 160, height: 18 },
         { x: 2020, y: 360, width: 180, height: 18 },
       ],
+      nodes: [
+        { id: 'n1', x: 400, y: 285 },
+        { id: 'n2', x: 960, y: 310 },
+      ],
+      doors: [
+        { x: 1340, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
+      ],
     },
     3: {
       code: '03',
@@ -68,6 +82,13 @@
         { x: 1390, y: 180, width: 130, height: 18 },
         { x: 1650, y: 310, width: 150, height: 18 },
         { x: 1960, y: 230, width: 150, height: 18 },
+      ],
+      nodes: [
+        { id: 'n1', x: 400, y: 160 },
+        { id: 'n2', x: 1200, y: 230 },
+      ],
+      doors: [
+        { x: 1560, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
       ],
     },
   };
@@ -167,6 +188,84 @@
 
       context.fillStyle = '#38bdf8';
       context.fillRect(this.x, this.y, this.width, 3);
+      context.restore();
+    }
+  }
+
+  class MagneticNode {
+    constructor({ id, x, y }) {
+      this.id = id;
+      this.x = x;
+      this.y = y;
+      this.radius = 14;
+      this.activated = false;
+      this.pulse = 0;
+    }
+
+    update(dt) {
+      this.pulse += dt * (this.activated ? 6 : 2.5);
+    }
+
+    draw(context) {
+      const glow = this.activated ? '#10b981' : '#a855f7';
+      const ringR = this.radius + 5 + Math.sin(this.pulse) * 2;
+
+      context.save();
+      context.strokeStyle = glow;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(this.x, this.y, ringR, 0, Math.PI * 2);
+      context.stroke();
+
+      context.fillStyle = this.activated ? '#10b981' : '#1e1b4b';
+      context.shadowColor = glow;
+      context.shadowBlur = this.activated ? 14 : 8;
+      context.beginPath();
+      context.arc(this.x, this.y, this.radius * 0.65, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+  }
+
+  class PinLockDoor {
+    constructor({ x, y, width, height, requiredNodes }) {
+      this.x = x;
+      this.baseY = y;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.requiredNodes = requiredNodes;
+      this.open = false;
+    }
+
+    update(dt, nodes) {
+      const allActive = this.requiredNodes.every((id) => {
+        const node = nodes.find((n) => n.id === id);
+        return node && node.activated;
+      });
+      this.open = allActive;
+      const targetY = this.open ? this.baseY - this.height + 12 : this.baseY;
+      this.y += (targetY - this.y) * Math.min(1, dt * 6);
+    }
+
+    draw(context, nodes) {
+      context.save();
+      context.fillStyle = this.open ? 'rgba(16, 185, 129, 0.25)' : '#1e293b';
+      context.fillRect(this.x, this.y, this.width, this.height);
+
+      context.strokeStyle = this.open ? '#10b981' : '#f43f5e';
+      context.lineWidth = 2;
+      context.strokeRect(this.x, this.y, this.width, this.height);
+
+      // Pin-lock indicator lights
+      this.requiredNodes.forEach((id, idx) => {
+        const node = nodes.find((n) => n.id === id);
+        const active = node && node.activated;
+        context.fillStyle = active ? '#10b981' : '#f43f5e';
+        context.beginPath();
+        context.arc(this.x + this.width / 2, this.y + 18 + idx * 18, 4, 0, Math.PI * 2);
+        context.fill();
+      });
       context.restore();
     }
   }
@@ -475,6 +574,8 @@
     player: new Player(),
     orb: new Orb(),
     platforms: [],
+    nodes: [],
+    doors: [],
     hazards: [],
     particles: [],
     pulses: [],
@@ -535,7 +636,10 @@
 
     start() {
       this.score = 0;
-      this.platforms = LEVELS[this.selectedLevel].platforms.map((p) => new Platform(p));
+      const levelCfg = LEVELS[this.selectedLevel];
+      this.platforms = levelCfg.platforms.map((p) => new Platform(p));
+      this.nodes = (levelCfg.nodes || []).map((n) => new MagneticNode(n));
+      this.doors = (levelCfg.doors || []).map((d) => new PinLockDoor(d));
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
       this.orb.respawn();
@@ -609,6 +713,19 @@
           h.vy = (dy / dist) * pushSpeed;
         }
       }
+
+      // Activate nearby magnetic nodes for pin-lock puzzles
+      for (const node of this.nodes) {
+        if (!node.activated) {
+          const dist = Math.hypot(node.x - this.player.x, node.y - this.player.y);
+          if (dist < 200) {
+            node.activated = true;
+            this.score += 25;
+            this.spawnBurst(node.x, node.y, '#10b981', 18);
+            this.syncHud();
+          }
+        }
+      }
     },
 
     spawnBurst(x, y, color, count = 12) {
@@ -621,7 +738,10 @@
       if (this.state !== STATES.PLAYING) return;
 
       const levelCfg = LEVELS[this.selectedLevel];
-      this.player.update(dt, this.platforms);
+      this.nodes.forEach((n) => n.update(dt));
+      this.doors.forEach((d) => d.update(dt, this.nodes));
+      const solids = [...this.platforms, ...this.doors.filter((d) => !d.open)];
+      this.player.update(dt, solids);
       const targetCamX = Math.max(
         0,
         Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4)
@@ -719,6 +839,8 @@
       ctx.save();
       ctx.translate(-this.cameraX, 0);
       this.platforms.forEach((p) => p.draw(ctx));
+      this.doors.forEach((d) => d.draw(ctx, this.nodes));
+      this.nodes.forEach((n) => n.draw(ctx));
       this.orb.draw(ctx);
       this.hazards.forEach((h) => h.draw(ctx));
       this.pulses.forEach((p) => p.draw(ctx));
