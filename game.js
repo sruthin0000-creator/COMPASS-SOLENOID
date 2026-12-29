@@ -94,36 +94,65 @@
   class Player {
     constructor() {
       this.radius = 14;
-      this.speed = 280;
+      this.accelX = 1650;
+      this.maxSpeedX = 320;
+      this.damping = 10;
+      this.gravity = 1150;
+      this.jumpForce = -470;
+      this.floorY = LOGICAL_HEIGHT - this.radius - 8;
       this.reset();
     }
 
     reset() {
       this.x = LOGICAL_WIDTH / 2;
-      this.y = LOGICAL_HEIGHT / 2;
-      this.angle = -Math.PI / 2;
+      this.y = this.floorY;
+      this.vx = 0;
+      this.vy = 0;
+      this.grounded = true;
+      this.angle = 0;
     }
 
     update(dt) {
-      let dx = 0;
-      let dy = 0;
+      let moveDir = 0;
+      if (input.isDown('KeyA') || input.isDown('ArrowLeft')) moveDir -= 1;
+      if (input.isDown('KeyD') || input.isDown('ArrowRight')) moveDir += 1;
 
-      if (input.isDown('KeyW') || input.isDown('ArrowUp')) dy -= 1;
-      if (input.isDown('KeyS') || input.isDown('ArrowDown')) dy += 1;
-      if (input.isDown('KeyA') || input.isDown('ArrowLeft')) dx -= 1;
-      if (input.isDown('KeyD') || input.isDown('ArrowRight')) dx += 1;
+      if (moveDir !== 0) {
+        this.vx += moveDir * this.accelX * dt;
+        this.vx = Math.max(-this.maxSpeedX, Math.min(this.maxSpeedX, this.vx));
+      } else {
+        // Exponential damping for smooth deceleration.
+        this.vx *= Math.exp(-this.damping * dt);
+        if (Math.abs(this.vx) < 4) this.vx = 0;
+      }
 
-      if (dx !== 0 || dy !== 0) {
-        const len = Math.hypot(dx, dy);
-        dx /= len;
-        dy /= len;
-        this.x += dx * this.speed * dt;
-        this.y += dy * this.speed * dt;
-        this.angle = Math.atan2(dy, dx);
+      const jumpPressed =
+        input.isDown('KeyW') || input.isDown('ArrowUp') || input.isDown('Space');
+
+      if (jumpPressed && this.grounded) {
+        this.vy = this.jumpForce;
+        this.grounded = false;
+      } else if (!jumpPressed && this.vy < -140) {
+        // Variable jump height when releasing early.
+        this.vy *= Math.exp(-12 * dt);
+      }
+
+      this.vy += this.gravity * dt;
+
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      if (this.y >= this.floorY) {
+        this.y = this.floorY;
+        this.vy = 0;
+        this.grounded = true;
+      } else if (this.y < this.radius + 8) {
+        this.y = this.radius + 8;
+        if (this.vy < 0) this.vy = 0;
       }
 
       this.x = Math.max(this.radius, Math.min(LOGICAL_WIDTH - this.radius, this.x));
-      this.y = Math.max(this.radius, Math.min(LOGICAL_HEIGHT - this.radius, this.y));
+      this.angle = (this.vx / this.maxSpeedX) * 0.28;
     }
 
     draw(context) {
@@ -133,10 +162,10 @@
 
       context.fillStyle = '#38bdf8';
       context.beginPath();
-      context.moveTo(this.radius + 4, 0);
-      context.lineTo(-this.radius, -this.radius * 0.75);
-      context.lineTo(-this.radius * 0.45, 0);
-      context.lineTo(-this.radius, this.radius * 0.75);
+      context.moveTo(0, -this.radius - 4);
+      context.lineTo(this.radius * 0.85, this.radius);
+      context.lineTo(0, this.radius * 0.55);
+      context.lineTo(-this.radius * 0.85, this.radius);
       context.closePath();
       context.fill();
 
