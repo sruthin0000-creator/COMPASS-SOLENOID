@@ -38,6 +38,10 @@
       doors: [
         { x: 1380, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
       ],
+      zones: [
+        { x: 480, y: 400, width: 220, height: 72, type: 'high' },
+        { x: 900, y: 400, width: 260, height: 72, type: 'zero' },
+      ],
     },
     2: {
       code: '02',
@@ -64,6 +68,10 @@
       doors: [
         { x: 1340, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
       ],
+      zones: [
+        { x: 520, y: 400, width: 230, height: 72, type: 'zero' },
+        { x: 1020, y: 400, width: 220, height: 72, type: 'high' },
+      ],
     },
     3: {
       code: '03',
@@ -89,6 +97,10 @@
       ],
       doors: [
         { x: 1560, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2'] },
+      ],
+      zones: [
+        { x: 560, y: 400, width: 240, height: 72, type: 'high' },
+        { x: 1080, y: 400, width: 280, height: 72, type: 'zero' },
       ],
     },
   };
@@ -270,6 +282,65 @@
     }
   }
 
+  class FrictionZone {
+    constructor({ x, y, width, height, type }) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.type = type; // 'high' | 'zero'
+      this.phase = 0;
+    }
+
+    contains(px, py) {
+      return px >= this.x && px <= this.x + this.width && py >= this.y && py <= this.y + this.height;
+    }
+
+    update(dt) {
+      this.phase += dt * (this.type === 'zero' ? 90 : 25);
+    }
+
+    draw(context) {
+      const isZero = this.type === 'zero';
+      const color = isZero ? 'rgba(34, 211, 238, 0.16)' : 'rgba(245, 158, 11, 0.18)';
+      const border = isZero ? '#22d3ee' : '#f59e0b';
+      const label = isZero ? 'ZERO FRICTION' : 'HIGH FRICTION';
+
+      context.save();
+      context.fillStyle = color;
+      context.fillRect(this.x, this.y, this.width, this.height);
+
+      context.strokeStyle = border;
+      context.lineWidth = 1.5;
+      context.setLineDash([6, 4]);
+      context.strokeRect(this.x, this.y, this.width, this.height);
+      context.setLineDash([]);
+
+      // Animated directional streaks
+      context.strokeStyle = isZero ? 'rgba(34, 211, 238, 0.45)' : 'rgba(245, 158, 11, 0.45)';
+      context.lineWidth = 1.5;
+      const spacing = 36;
+      const offset = this.phase % spacing;
+      for (let lx = this.x + offset; lx < this.x + this.width - 10; lx += spacing) {
+        context.beginPath();
+        if (isZero) {
+          context.moveTo(lx, this.y + this.height * 0.5);
+          context.lineTo(lx + 14, this.y + this.height * 0.5);
+        } else {
+          context.moveTo(lx, this.y + this.height - 10);
+          context.lineTo(lx, this.y + 18);
+        }
+        context.stroke();
+      }
+
+      context.fillStyle = border;
+      context.font = 'bold 11px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.fillText(label, this.x + this.width / 2, this.y + 14);
+      context.restore();
+    }
+  }
+
   class Player {
     constructor() {
       this.radius = 14;
@@ -302,17 +373,31 @@
       );
     }
 
-    update(dt, platforms) {
+    update(dt, platforms, zones = []) {
+      let activeZone = null;
+      for (const z of zones) {
+        if (z.contains(this.x, this.y)) {
+          activeZone = z.type;
+          break;
+        }
+      }
+
+      const maxSpeed =
+        activeZone === 'high' ? 170 : activeZone === 'zero' ? 430 : this.maxSpeedX;
+      const damping =
+        activeZone === 'high' ? 28 : activeZone === 'zero' ? 0.25 : this.damping;
+      const accel = activeZone === 'high' ? 1100 : this.accelX;
+
       let moveDir = 0;
       if (input.isDown('KeyA') || input.isDown('ArrowLeft')) moveDir -= 1;
       if (input.isDown('KeyD') || input.isDown('ArrowRight')) moveDir += 1;
 
       if (moveDir !== 0) {
-        this.vx += moveDir * this.accelX * dt;
-        this.vx = Math.max(-this.maxSpeedX, Math.min(this.maxSpeedX, this.vx));
+        this.vx += moveDir * accel * dt;
+        this.vx = Math.max(-maxSpeed, Math.min(maxSpeed, this.vx));
       } else {
         // Exponential damping for smooth deceleration.
-        this.vx *= Math.exp(-this.damping * dt);
+        this.vx *= Math.exp(-damping * dt);
         if (Math.abs(this.vx) < 4) this.vx = 0;
       }
 
@@ -576,6 +661,7 @@
     platforms: [],
     nodes: [],
     doors: [],
+    zones: [],
     hazards: [],
     particles: [],
     pulses: [],
@@ -640,6 +726,7 @@
       this.platforms = levelCfg.platforms.map((p) => new Platform(p));
       this.nodes = (levelCfg.nodes || []).map((n) => new MagneticNode(n));
       this.doors = (levelCfg.doors || []).map((d) => new PinLockDoor(d));
+      this.zones = (levelCfg.zones || []).map((z) => new FrictionZone(z));
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
       this.orb.respawn();
@@ -738,10 +825,11 @@
       if (this.state !== STATES.PLAYING) return;
 
       const levelCfg = LEVELS[this.selectedLevel];
+      this.zones.forEach((z) => z.update(dt));
       this.nodes.forEach((n) => n.update(dt));
       this.doors.forEach((d) => d.update(dt, this.nodes));
       const solids = [...this.platforms, ...this.doors.filter((d) => !d.open)];
-      this.player.update(dt, solids);
+      this.player.update(dt, solids, this.zones);
       const targetCamX = Math.max(
         0,
         Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4)
@@ -839,6 +927,7 @@
       ctx.save();
       ctx.translate(-this.cameraX, 0);
       this.platforms.forEach((p) => p.draw(ctx));
+      this.zones.forEach((z) => z.draw(ctx));
       this.doors.forEach((d) => d.draw(ctx, this.nodes));
       this.nodes.forEach((n) => n.draw(ctx));
       this.orb.draw(ctx);
