@@ -126,6 +126,10 @@
           if (game.state === STATES.MENU || game.state === STATES.GAME_OVER) {
             game.start();
           }
+        } else if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          if (game.state === STATES.PLAYING) {
+            game.triggerMagneticPulse();
+          }
         } else if (e.code === 'KeyP') {
           game.togglePause();
         } else if (e.code === 'Escape') {
@@ -186,6 +190,8 @@
       this.vy = 0;
       this.grounded = true;
       this.angle = 0;
+      this.azimuthAngle = 0;
+      this.pulseCooldown = 0;
     }
 
     overlapsPlatform(p) {
@@ -261,9 +267,35 @@
       }
 
       this.angle = (this.vx / this.maxSpeedX) * 0.28;
+      if (this.pulseCooldown > 0) {
+        this.pulseCooldown = Math.max(0, this.pulseCooldown - dt);
+      }
     }
 
-    draw(context) {
+    draw(context, orb) {
+      // Azimuth-needle solenoid ring pointing toward the Solar Orb
+      if (orb) {
+        this.azimuthAngle = Math.atan2(orb.y - this.y, orb.x - this.x);
+        context.save();
+        context.translate(this.x, this.y);
+        context.rotate(this.azimuthAngle);
+
+        context.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.arc(0, 0, this.radius + 9, 0, Math.PI * 2);
+        context.stroke();
+
+        context.fillStyle = '#facc15';
+        context.beginPath();
+        context.moveTo(this.radius + 14, 0);
+        context.lineTo(this.radius + 6, -4);
+        context.lineTo(this.radius + 6, 4);
+        context.closePath();
+        context.fill();
+        context.restore();
+      }
+
       context.save();
       context.translate(this.x, this.y);
       context.rotate(this.angle);
@@ -398,6 +430,43 @@
     }
   }
 
+  class MagneticPulse {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.radius = 18;
+      this.maxRadius = 180;
+      this.life = 0.45;
+      this.maxLife = 0.45;
+    }
+
+    update(dt) {
+      this.life -= dt;
+      const progress = 1 - Math.max(0, this.life / this.maxLife);
+      this.radius = 18 + progress * (this.maxRadius - 18);
+    }
+
+    draw(context) {
+      const alpha = Math.max(0, this.life / this.maxLife);
+      context.save();
+      context.globalAlpha = alpha;
+      context.strokeStyle = '#38bdf8';
+      context.lineWidth = 3;
+      context.shadowColor = '#38bdf8';
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      context.stroke();
+
+      context.strokeStyle = '#a855f7';
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(this.x, this.y, this.radius * 0.65, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    }
+  }
+
   const game = {
     state: STATES.MENU,
     selectedLevel: 1,
@@ -408,6 +477,7 @@
     platforms: [],
     hazards: [],
     particles: [],
+    pulses: [],
     cameraX: 0,
     hazardTimer: 0,
     lastTime: 0,
@@ -471,6 +541,7 @@
       this.orb.respawn();
       this.hazards = [];
       this.particles = [];
+      this.pulses = [];
       this.hazardTimer = 0;
       this.state = STATES.PLAYING;
       this.syncHud();
@@ -510,6 +581,34 @@
       overlays.instructions.classList.toggle('hidden', this.state !== STATES.INSTRUCTIONS);
       overlays.pause.classList.toggle('hidden', this.state !== STATES.PAUSED);
       overlays.gameover.classList.toggle('hidden', this.state !== STATES.GAME_OVER);
+    },
+
+    triggerMagneticPulse() {
+      if (this.player.pulseCooldown > 0) return;
+      this.player.pulseCooldown = 1.6;
+      this.pulses.push(new MagneticPulse(this.player.x, this.player.y));
+      this.spawnBurst(this.player.x, this.player.y, '#38bdf8', 16);
+
+      // Pull Solar Orb closer if within magnetic range
+      const orbDx = this.player.x - this.orb.x;
+      const orbDy = this.player.y - this.orb.y;
+      const orbDist = Math.hypot(orbDx, orbDy);
+      if (orbDist > 1 && orbDist < 280) {
+        this.orb.x += (orbDx / orbDist) * 75;
+        this.orb.y += (orbDy / orbDist) * 75;
+      }
+
+      // Repel nearby hazards away from the player
+      for (const h of this.hazards) {
+        const dx = h.x - this.player.x;
+        const dy = h.y - this.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1 && dist < 200) {
+          const pushSpeed = 240;
+          h.vx = (dx / dist) * pushSpeed;
+          h.vy = (dy / dist) * pushSpeed;
+        }
+      }
     },
 
     spawnBurst(x, y, color, count = 12) {
@@ -567,6 +666,13 @@
           this.particles.splice(i, 1);
         }
       }
+
+      for (let i = this.pulses.length - 1; i >= 0; i -= 1) {
+        this.pulses[i].update(dt);
+        if (this.pulses[i].life <= 0) {
+          this.pulses.splice(i, 1);
+        }
+      }
     },
 
     drawGrid() {
@@ -615,8 +721,9 @@
       this.platforms.forEach((p) => p.draw(ctx));
       this.orb.draw(ctx);
       this.hazards.forEach((h) => h.draw(ctx));
+      this.pulses.forEach((p) => p.draw(ctx));
       this.particles.forEach((p) => p.draw(ctx));
-      this.player.draw(ctx);
+      this.player.draw(ctx, this.orb);
       ctx.restore();
     },
 
