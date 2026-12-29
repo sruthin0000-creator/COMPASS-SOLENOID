@@ -1150,6 +1150,11 @@
       });
 
       document.getElementById('btn-play').addEventListener('click', () => this.start());
+      document.getElementById('btn-continue').addEventListener('click', () => {
+        this.selectLevel(this.progress.unlocked);
+        this.start();
+      });
+      document.getElementById('btn-reset-progress').addEventListener('click', () => this.resetProgress());
       document.getElementById('btn-instructions').addEventListener('click', () => this.showInstructions());
       document.getElementById('btn-back-menu').addEventListener('click', () => this.goToMenu());
       document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
@@ -1191,6 +1196,20 @@
         }
         statusEl.textContent = isLocked ? 'LOCKED' : isCleared ? 'CLEARED' : 'READY';
       });
+
+      const hasProgress = this.progress.unlocked > 1 || this.progress.completed.length > 0;
+      const btnContinue = document.getElementById('btn-continue');
+      const btnReset = document.getElementById('btn-reset-progress');
+      if (btnContinue) btnContinue.classList.toggle('hidden', !hasProgress);
+      if (btnReset) btnReset.classList.toggle('hidden', !hasProgress);
+    },
+
+    resetProgress() {
+      this.progress = { unlocked: 1, completed: [] };
+      saveProgress(this.progress);
+      this.selectedLevel = 1;
+      this.syncLevelButtons();
+      this.syncHud();
     },
 
     showInstructions() {
