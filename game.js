@@ -82,9 +82,12 @@
         { id: 'n1', x: 260, y: 175 },
         { id: 'n2', x: 960, y: 310 },
         { id: 'n3', x: 1230, y: 200 },
+        { id: 'n4', x: 1505, y: 320, timed: true },
+        { id: 'n5', x: 1800, y: 215, timed: true },
       ],
       doors: [
         { x: 1340, y: 312, width: 22, height: 160, requiredNodes: ['n1', 'n2', 'n3'] },
+        { x: 1940, y: 312, width: 22, height: 160, requiredNodes: ['n4', 'n5'] },
       ],
       zones: [
         { x: 520, y: 400, width: 230, height: 72, type: 'zero' },
@@ -275,21 +278,31 @@
   }
 
   class MagneticNode {
-    constructor({ id, x, y }) {
+    constructor({ id, x, y, timed = false }) {
       this.id = id;
       this.x = x;
       this.y = y;
       this.radius = 14;
       this.activated = false;
+      this.timed = timed;
+      this.timer = 0;
+      this.maxTime = 6.5;
       this.pulse = 0;
     }
 
     update(dt) {
       this.pulse += dt * (this.activated ? 6 : 2.5);
+      if (this.activated && this.timed) {
+        this.timer -= dt;
+        if (this.timer <= 0) {
+          this.activated = false;
+          this.timer = 0;
+        }
+      }
     }
 
     draw(context) {
-      const glow = this.activated ? '#10b981' : '#a855f7';
+      const glow = this.activated ? '#10b981' : this.timed ? '#f59e0b' : '#a855f7';
       const ringR = this.radius + 5 + Math.sin(this.pulse) * 2;
 
       context.save();
@@ -298,6 +311,21 @@
       context.beginPath();
       context.arc(this.x, this.y, ringR, 0, Math.PI * 2);
       context.stroke();
+
+      if (this.activated && this.timed) {
+        const pct = Math.max(0, this.timer / this.maxTime);
+        context.strokeStyle = '#facc15';
+        context.lineWidth = 3;
+        context.beginPath();
+        context.arc(
+          this.x,
+          this.y,
+          this.radius + 10,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * pct
+        );
+        context.stroke();
+      }
 
       context.fillStyle = this.activated ? '#10b981' : '#1e1b4b';
       context.shadowColor = glow;
@@ -1089,6 +1117,7 @@
           const dist = Math.hypot(node.x - this.player.x, node.y - this.player.y);
           if (dist < 200) {
             node.activated = true;
+            if (node.timed) node.timer = node.maxTime;
             this.score += 25;
             this.spawnBurst(node.x, node.y, '#10b981', 18);
             this.syncHud();
