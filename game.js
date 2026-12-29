@@ -156,6 +156,7 @@
         { x: 920, y: 341 },
         { x: 1680, y: 286 },
       ],
+      boss: { x: 2050, y: 200, hp: 5 },
       exit: { x: 2260, y: 422 },
     },
   };
@@ -884,6 +885,76 @@
     }
   }
 
+  class MagneticGuardian {
+    constructor({ x, y, hp = 5 }) {
+      this.baseX = x;
+      this.baseY = y;
+      this.x = x;
+      this.y = y;
+      this.radius = 32;
+      this.hp = hp;
+      this.maxHp = hp;
+      this.phase = 0;
+      this.attackTimer = 0;
+      this.hitFlash = 0;
+      this.defeated = false;
+    }
+
+    update(dt, player, hazards) {
+      if (this.defeated) return;
+      this.phase += dt * 1.6;
+      this.x = this.baseX + Math.sin(this.phase) * 90;
+      this.y = this.baseY + Math.cos(this.phase * 1.5) * 45;
+
+      if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+
+      this.attackTimer += dt;
+      if (this.attackTimer >= 1.8) {
+        this.attackTimer = 0;
+        const baseAngle = Math.atan2(player.y - this.y, player.x - this.x);
+        [-0.28, 0, 0.28].forEach((offset) => {
+          const h = new Hazard(1.2, 0);
+          h.x = this.x;
+          h.y = this.y;
+          h.vx = Math.cos(baseAngle + offset) * 210;
+          h.vy = Math.sin(baseAngle + offset) * 210;
+          hazards.push(h);
+        });
+      }
+    }
+
+    draw(context) {
+      if (this.defeated) return;
+      context.save();
+      context.translate(this.x, this.y);
+
+      // Outer magnetic ring
+      context.strokeStyle = this.hitFlash > 0 ? '#ffffff' : '#f43f5e';
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(0, 0, this.radius + 8, 0, Math.PI * 2);
+      context.stroke();
+
+      // Core
+      context.fillStyle = this.hitFlash > 0 ? '#fde047' : '#be123c';
+      context.shadowColor = '#f43f5e';
+      context.shadowBlur = 18;
+      context.beginPath();
+      context.arc(0, 0, this.radius, 0, Math.PI * 2);
+      context.fill();
+
+      // Health bar above boss
+      const barW = 76;
+      const barH = 7;
+      context.shadowBlur = 0;
+      context.fillStyle = '#0f172a';
+      context.fillRect(-barW / 2, -this.radius - 20, barW, barH);
+      context.fillStyle = '#f43f5e';
+      context.fillRect(-barW / 2, -this.radius - 20, barW * (this.hp / this.maxHp), barH);
+      context.restore();
+    }
+  }
+
   class ExitPortal {
     constructor({ x, y }) {
       this.x = x;
@@ -972,6 +1043,7 @@
     crystals: [],
     storms: [],
     checkpoints: [],
+    boss: null,
     exitPortal: null,
     hazards: [],
     particles: [],
@@ -1068,6 +1140,7 @@
       this.crystals = (levelCfg.crystals || []).map((c) => new EnergyCrystal(c));
       this.storms = (levelCfg.storms || []).map((s) => new MagneticStorm(s));
       this.checkpoints = (levelCfg.checkpoints || []).map((cp) => new Checkpoint(cp));
+      this.boss = levelCfg.boss ? new MagneticGuardian(levelCfg.boss) : null;
       this.exitPortal = levelCfg.exit ? new ExitPortal(levelCfg.exit) : null;
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
@@ -1179,6 +1252,24 @@
           }
         }
       }
+
+      // Damage Magnetic Guardian boss if within pulse range
+      if (this.boss && !this.boss.defeated) {
+        const distToBoss = Math.hypot(this.boss.x - this.player.x, this.boss.y - this.player.y);
+        if (distToBoss < 220) {
+          this.boss.hp -= 1;
+          this.boss.hitFlash = 0.2;
+          this.score += 50;
+          this.spawnBurst(this.boss.x, this.boss.y, '#facc15', 20);
+          if (this.boss.hp <= 0) {
+            this.boss.defeated = true;
+            this.score += 250;
+            this.spawnBurst(this.boss.x, this.boss.y, '#f43f5e', 40);
+            this.spawnBurst(this.boss.x, this.boss.y, '#38bdf8', 30);
+          }
+          this.syncHud();
+        }
+      }
     },
 
     damagePlayer(amount = 1) {
@@ -1256,7 +1347,15 @@
         }
       }
 
-      if (this.exitPortal) {
+      if (this.boss && !this.boss.defeated) {
+        this.boss.update(dt, this.player, this.hazards);
+        const distToBoss = Math.hypot(this.player.x - this.boss.x, this.player.y - this.boss.y);
+        if (distToBoss < this.player.radius + this.boss.radius) {
+          this.damagePlayer(1);
+        }
+      }
+
+      if (this.exitPortal && (!this.boss || this.boss.defeated)) {
         this.exitPortal.update(dt);
         const distToExit = Math.hypot(
           this.player.x - this.exitPortal.x,
@@ -1353,7 +1452,8 @@
       this.zones.forEach((z) => z.draw(ctx));
       this.storms.forEach((s) => s.draw(ctx));
       this.checkpoints.forEach((cp) => cp.draw(ctx));
-      if (this.exitPortal) this.exitPortal.draw(ctx);
+      if (this.boss) this.boss.draw(ctx);
+      if (this.exitPortal && (!this.boss || this.boss.defeated)) this.exitPortal.draw(ctx);
       this.doors.forEach((d) => d.draw(ctx, this.nodes));
       this.nodes.forEach((n) => n.draw(ctx));
       this.crystals.forEach((c) => c.draw(ctx));
