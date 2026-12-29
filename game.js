@@ -63,19 +63,19 @@
     2: {
       code: '02',
       name: 'Magnetic Maze',
-      speedMult: 1.4,
-      spawnBase: 1.0,
+      speedMult: 1.5,
+      spawnBase: 0.9,
       platforms: [
         { x: 0, y: 472, width: WORLD_WIDTH, height: 28 },
         { x: 80, y: 375, width: 150, height: 18 },
-        { x: 325, y: 315, width: 150, height: 18, moveRange: 70, moveSpeed: 1.8 },
+        { x: 325, y: 315, width: 140, height: 18, moveRange: 80, moveSpeed: 2.3 },
         { x: 570, y: 375, width: 150, height: 18 },
         { x: 190, y: 205, width: 140, height: 18 },
         { x: 470, y: 205, width: 140, height: 18 },
-        { x: 880, y: 340, width: 160, height: 18, moveRange: 80, moveSpeed: 2.1 },
-        { x: 1150, y: 230, width: 160, height: 18 },
+        { x: 880, y: 340, width: 150, height: 18, moveRange: 95, moveSpeed: 2.5 },
+        { x: 1150, y: 230, width: 150, height: 18 },
         { x: 1420, y: 350, width: 170, height: 18 },
-        { x: 1720, y: 245, width: 160, height: 18, moveRange: 90, moveSpeed: 2.2 },
+        { x: 1720, y: 245, width: 150, height: 18, moveRange: 100, moveSpeed: 2.6 },
         { x: 2020, y: 360, width: 180, height: 18 },
       ],
       nodes: [
@@ -102,6 +102,7 @@
       ],
       storms: [
         { x: 760, y: 100, width: 140, height: 372 },
+        { x: 1120, y: 100, width: 130, height: 372 },
         { x: 1500, y: 100, width: 160, height: 372 },
       ],
       checkpoints: [
