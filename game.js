@@ -12,12 +12,13 @@
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     GAME_OVER: 'GAME_OVER',
+    VICTORY: 'VICTORY',
   };
 
   const LEVELS = {
     1: {
       code: '01',
-      name: 'Orbital Drift',
+      name: 'Flux Foundry',
       speedMult: 1.0,
       spawnBase: 1.4,
       platforms: [
@@ -53,6 +54,7 @@
         { x: 740, y: 120, width: 140, height: 352 },
         { x: 1620, y: 100, width: 150, height: 372 },
       ],
+      exit: { x: 2260, y: 422 },
     },
     2: {
       code: '02',
@@ -94,6 +96,7 @@
         { x: 760, y: 100, width: 140, height: 372 },
         { x: 1500, y: 100, width: 160, height: 372 },
       ],
+      exit: { x: 2260, y: 422 },
     },
     3: {
       code: '03',
@@ -135,6 +138,7 @@
         { x: 740, y: 90, width: 150, height: 382 },
         { x: 1740, y: 90, width: 160, height: 382 },
       ],
+      exit: { x: 2260, y: 422 },
     },
   };
 
@@ -148,12 +152,14 @@
   const stateEl = document.getElementById('game-state');
   const hudLevelEl = document.getElementById('hud-level');
   const finalScoreEl = document.getElementById('final-score');
+  const victoryScoreEl = document.getElementById('victory-score');
 
   const overlays = {
     menu: document.getElementById('menu-overlay'),
     instructions: document.getElementById('instructions-overlay'),
     pause: document.getElementById('pause-overlay'),
     gameover: document.getElementById('gameover-overlay'),
+    victory: document.getElementById('victory-overlay'),
   };
 
   const levelButtons = document.querySelectorAll('.level-btn');
@@ -764,6 +770,41 @@
     }
   }
 
+  class ExitPortal {
+    constructor({ x, y }) {
+      this.x = x;
+      this.y = y;
+      this.radius = 24;
+      this.phase = 0;
+    }
+
+    update(dt) {
+      this.phase += dt * 3;
+    }
+
+    draw(context) {
+      context.save();
+      context.strokeStyle = '#10b981';
+      context.lineWidth = 3;
+      context.shadowColor = '#10b981';
+      context.shadowBlur = 16;
+      context.beginPath();
+      context.arc(this.x, this.y, this.radius + Math.sin(this.phase) * 3, 0, Math.PI * 2);
+      context.stroke();
+
+      context.fillStyle = 'rgba(16, 185, 129, 0.25)';
+      context.beginPath();
+      context.arc(this.x, this.y, this.radius * 0.7, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = '#a7f3d0';
+      context.font = 'bold 11px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.fillText('EXIT', this.x, this.y + 4);
+      context.restore();
+    }
+  }
+
   class MagneticPulse {
     constructor(x, y) {
       this.x = x;
@@ -815,6 +856,7 @@
     zones: [],
     crystals: [],
     storms: [],
+    exitPortal: null,
     hazards: [],
     particles: [],
     pulses: [],
@@ -846,6 +888,12 @@
       document.getElementById('btn-pause-menu').addEventListener('click', () => this.goToMenu());
       document.getElementById('btn-retry').addEventListener('click', () => this.start());
       document.getElementById('btn-gameover-menu').addEventListener('click', () => this.goToMenu());
+      document.getElementById('btn-next-sector').addEventListener('click', () => {
+        const next = this.selectedLevel < 3 ? this.selectedLevel + 1 : 1;
+        this.selectLevel(next);
+        this.start();
+      });
+      document.getElementById('btn-victory-menu').addEventListener('click', () => this.goToMenu());
     },
 
     selectLevel(levelNum) {
@@ -883,6 +931,7 @@
       this.zones = (levelCfg.zones || []).map((z) => new FrictionZone(z));
       this.crystals = (levelCfg.crystals || []).map((c) => new EnergyCrystal(c));
       this.storms = (levelCfg.storms || []).map((s) => new MagneticStorm(s));
+      this.exitPortal = levelCfg.exit ? new ExitPortal(levelCfg.exit) : null;
       this.player.reset();
       this.cameraX = Math.max(0, Math.min(WORLD_WIDTH - LOGICAL_WIDTH, this.player.x - LOGICAL_WIDTH * 0.4));
       this.orb.respawn();
@@ -901,6 +950,18 @@
       } else if (this.state === STATES.PAUSED) {
         this.state = STATES.PLAYING;
       }
+      this.syncHud();
+      this.syncOverlays();
+    },
+
+    completeLevel() {
+      this.state = STATES.VICTORY;
+      this.score += 100;
+      if (this.score > this.bestScore) {
+        this.bestScore = this.score;
+        saveBestScore(this.bestScore);
+      }
+      victoryScoreEl.textContent = String(this.score);
       this.syncHud();
       this.syncOverlays();
     },
@@ -930,6 +991,7 @@
       overlays.instructions.classList.toggle('hidden', this.state !== STATES.INSTRUCTIONS);
       overlays.pause.classList.toggle('hidden', this.state !== STATES.PAUSED);
       overlays.gameover.classList.toggle('hidden', this.state !== STATES.GAME_OVER);
+      overlays.victory.classList.toggle('hidden', this.state !== STATES.VICTORY);
     },
 
     triggerMagneticPulse() {
@@ -1035,6 +1097,18 @@
         this.hazards.push(new Hazard(levelCfg.speedMult, this.cameraX));
       }
 
+      if (this.exitPortal) {
+        this.exitPortal.update(dt);
+        const distToExit = Math.hypot(
+          this.player.x - this.exitPortal.x,
+          this.player.y - this.exitPortal.y
+        );
+        if (distToExit < this.player.radius + this.exitPortal.radius) {
+          this.completeLevel();
+          return;
+        }
+      }
+
       for (const storm of this.storms) {
         storm.update(dt);
         if (storm.active && storm.contains(this.player.x, this.player.y, this.player.radius)) {
@@ -1119,6 +1193,7 @@
       this.platforms.forEach((p) => p.draw(ctx));
       this.zones.forEach((z) => z.draw(ctx));
       this.storms.forEach((s) => s.draw(ctx));
+      if (this.exitPortal) this.exitPortal.draw(ctx);
       this.doors.forEach((d) => d.draw(ctx, this.nodes));
       this.nodes.forEach((n) => n.draw(ctx));
       this.crystals.forEach((c) => c.draw(ctx));
