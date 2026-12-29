@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compass Solenoid</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <header class="game-header">
+      <h1>Compass Solenoid</h1>
+      <div class="hud-bar" aria-live="polite">
+        <span>Score: <strong id="score">0</strong></span>
+        <span>Best: <strong id="best-score">0</strong></span>
+        <span>State: <strong id="game-state">MENU</strong></span>
+      </div>
+    </header>
+
+    <div class="canvas-wrapper">
+      <canvas id="game-canvas" width="800" height="500"></canvas>
+    </div>
+
+    <footer class="game-footer">
+      <p>Move: <kbd>WASD</kbd> / <kbd>Arrow Keys</kbd> &middot; Pause: <kbd>P</kbd> &middot; Start / Restart: <kbd>Space</kbd></p>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
